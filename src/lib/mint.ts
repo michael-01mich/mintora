@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { ensureBuilderCodeSuffix } from "./builderCode";
 
 const BASE_SEPOLIA_CHAIN_ID = Number(process.env.BASE_SEPOLIA_CHAIN_ID || 84532);
 const RPC_URL = process.env.BASE_SEPOLIA_RPC_URL;
@@ -28,7 +29,11 @@ export async function mintBaseBeginnerBadge(toAddress: string): Promise<MintResu
     });
     const wallet = new ethers.Wallet(DEPLOYER_PRIVATE_KEY, provider);
     const contract = new ethers.Contract(BADGE_CONTRACT_ADDRESS, badgeAbi, wallet);
-    const tx = await contract.mintTo(toAddress);
+    const populatedTx = await contract.mintTo.populateTransaction(toAddress);
+    const tx = await wallet.sendTransaction({
+      ...populatedTx,
+      data: ensureBuilderCodeSuffix(populatedTx.data)
+    });
     const receipt = await tx.wait();
     return { ok: true, txHash: receipt?.hash || tx.hash };
   } catch (err) {

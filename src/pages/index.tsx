@@ -5,6 +5,7 @@ import { sdk } from "@farcaster/miniapp-sdk";
 import { ethers } from "ethers";
 import { useAccount, useConnect, useSwitchNetwork, useWalletClient } from "wagmi";
 import { targetChain } from "../lib/wagmi";
+import { ensureBuilderCodeSuffix } from "../lib/builderCode";
 
 type ApiStateResponse = {
   userId: string;
@@ -210,7 +211,7 @@ export default function Home() {
       }
       const hash = await walletClient.sendTransaction({
         to: badgeAddress as `0x${string}`,
-        data: data as `0x${string}`,
+        data: ensureBuilderCodeSuffix(data),
         value: 0n,
         account: address as `0x${string}`,
         chain: targetChain
@@ -259,7 +260,7 @@ export default function Home() {
     if (!txHash) return undefined;
     const baseUrl = targetChainId === 8453 ? "https://basescan.org/tx/" : "https://sepolia.basescan.org/tx/";
     return `${baseUrl}${txHash}`;
-  }, [txHash, targetChainId]);
+  }, [txHash]);
 
   const renderIntro = () => (
     <section>
