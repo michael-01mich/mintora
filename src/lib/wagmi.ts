@@ -27,12 +27,30 @@ const { chains, publicClient, webSocketPublicClient } = configureChains(
   ]
 );
 
+const getInjectedProvider = () => {
+  if (typeof window === "undefined") return undefined;
+
+  try {
+    const farcasterProvider = (sdk as any)?.wallet?.ethProvider;
+    if (farcasterProvider?.request) return farcasterProvider;
+  } catch {
+    // Fall back to the browser injected provider outside Farcaster.
+  }
+
+  const ethereum = (window as any).ethereum;
+  if (Array.isArray(ethereum?.providers) && ethereum.providers.length > 0) {
+    return ethereum.providers.find((provider: any) => provider?.isMetaMask) || ethereum.providers[0];
+  }
+
+  return ethereum;
+};
+
 const farcasterConnector = new InjectedConnector({
   chains,
   options: {
-    name: "Farcaster Wallet",
+    name: "Injected Wallet",
     shimDisconnect: true,
-    getProvider: () => (typeof window === "undefined" ? undefined : (sdk.wallet.ethProvider as any))
+    getProvider: getInjectedProvider
   }
 });
 

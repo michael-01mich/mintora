@@ -6,6 +6,7 @@ import { ethers } from "ethers";
 import { useAccount, useConnect, useSwitchNetwork, useWalletClient } from "wagmi";
 import { targetChain } from "../lib/wagmi";
 import { ensureBuilderCodeSuffix } from "../lib/builderCode";
+import { getErrorMessage } from "../lib/errors";
 
 type ApiStateResponse = {
   userId: string;
@@ -144,14 +145,18 @@ export default function Home() {
     setError(null);
     const connector = farcasterConnector;
     if (!connector) {
-      setError("Farcaster wallet not available.");
+      setError("No injected wallet found. Install MetaMask or open this app in a wallet browser.");
+      return;
+    }
+    if (!connector.ready) {
+      setError("No injected wallet found. Install MetaMask or open this app in a wallet browser.");
       return;
     }
     try {
       await connectAsync({ connector, chainId: targetChainId });
     } catch (err) {
       console.error(err);
-      setError((err as Error).message || "Unable to connect wallet. Try again.");
+      setError(getErrorMessage(err, "Unable to connect wallet. Try again."));
     }
   };
 
@@ -221,7 +226,7 @@ export default function Home() {
       setProgress("NFT_MINTED");
     } catch (err) {
       console.error(err);
-      setError((err as Error).message || "Mint failed");
+      setError(getErrorMessage(err, "Mint failed"));
     }
     setLoading(false);
   };
@@ -313,7 +318,7 @@ export default function Home() {
         <div className="banner">
           <div>
             <strong>Connect wallet</strong>
-            <div className="muted">Use the Farcaster wallet connection to receive the badge.</div>
+            <div className="muted">Use MetaMask or the injected wallet connection to receive the badge.</div>
           </div>
           <button className="ghost" onClick={handleConnectWallet} disabled={isBusyConnecting}>
             {isBusyConnecting ? "Connecting..." : "Connect Wallet"}

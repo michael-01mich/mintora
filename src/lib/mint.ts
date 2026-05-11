@@ -1,5 +1,6 @@
 import { ethers } from "ethers";
 import { ensureBuilderCodeSuffix } from "./builderCode";
+import { getErrorMessage } from "./errors";
 
 const BASE_SEPOLIA_CHAIN_ID = Number(process.env.BASE_SEPOLIA_CHAIN_ID || 84532);
 const RPC_URL = process.env.BASE_SEPOLIA_RPC_URL;
@@ -38,6 +39,6 @@ export async function mintBaseBeginnerBadge(toAddress: string): Promise<MintResu
     return { ok: true, txHash: receipt?.hash || tx.hash };
   } catch (err) {
     console.error("mint failed", err);
-    return { ok: false, error: (err as Error).message };
+    return { ok: false, error: getErrorMessage(err, "Mint failed") };
   }
 }

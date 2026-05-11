@@ -7,9 +7,13 @@ import { wagmiConfig } from "../lib/wagmi";
 
 export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => {
-    sdk.actions.ready().catch(() => {
+    try {
+      sdk.actions.ready().catch(() => {
+        // Best-effort: outside the Farcaster host this can fail silently.
+      });
+    } catch {
       // Best-effort: outside the Farcaster host this can fail silently.
-    });
+    }
   }, []);
 
   return (
