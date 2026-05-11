@@ -4,9 +4,10 @@ import type { ProgressState } from "../lib/progressStore";
 import { sdk } from "@farcaster/miniapp-sdk";
 import { ethers } from "ethers";
 import { useAccount, useConnect, useSwitchNetwork, useWalletClient } from "wagmi";
-import { targetChain } from "../lib/wagmi";
+import { getBrowserEthereumProvider, setFarcasterProviderEnabled, targetChain } from "../lib/wagmi";
 import { ensureBuilderCodeSuffix } from "../lib/builderCode";
 import { getErrorMessage } from "../lib/errors";
+import { logWalletDiagnostics } from "../lib/walletDiagnostics";
 
 type ApiStateResponse = {
   userId: string;
@@ -50,6 +51,7 @@ export default function Home() {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
   const [farcasterSigner, setFarcasterSigner] = useState<string | null>(null);
+  const [isMiniApp, setIsMiniApp] = useState(false);
   const autoConnectAttempted = useRef(false);
   const addPromptShown = useRef(false);
 
@@ -58,10 +60,9 @@ export default function Home() {
   const { data: walletClient } = useWalletClient();
   const { switchNetworkAsync } = useSwitchNetwork();
 
-  const farcasterConnector = useMemo(
-    () => connectors.find((c) => c.id === "injected") || connectors[0],
-    [connectors]
-  );
+  const browserConnector = useMemo(() => connectors.find((c) => c.id === "metaMask"), [connectors]);
+  const farcasterConnector = useMemo(() => connectors.find((c) => c.id === "injected"), [connectors]);
+  const preferredConnector = isMiniApp ? farcasterConnector || browserConnector : browserConnector || farcasterConnector;
   const primaryAddress = address || farcasterSigner;
   const isBusyConnecting = isAccountConnecting || isConnectingWallet;
 
@@ -84,11 +85,36 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const promptAddMiniApp = async () => {
-      if (addPromptShown.current) return;
+    let cancelled = false;
+
+    const detectMiniApp = async () => {
       try {
         const inMiniApp = await sdk.isInMiniApp();
-        if (!inMiniApp) return;
+        if (cancelled) return;
+        setIsMiniApp(inMiniApp);
+        setFarcasterProviderEnabled(inMiniApp);
+        logWalletDiagnostics("miniapp detection", connectors, inMiniApp ? farcasterConnector : browserConnector);
+      } catch (err) {
+        if (cancelled) return;
+        setIsMiniApp(false);
+        setFarcasterProviderEnabled(false);
+        console.warn("Mini App detection skipped", err);
+        logWalletDiagnostics("miniapp detection failed", connectors, browserConnector);
+      }
+    };
+
+    detectMiniApp();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [browserConnector, connectors, farcasterConnector]);
+
+  useEffect(() => {
+    const promptAddMiniApp = async () => {
+      if (addPromptShown.current) return;
+      if (!isMiniApp) return;
+      try {
         addPromptShown.current = true;
         await sdk.actions.addMiniApp();
       } catch (err) {
@@ -96,23 +122,26 @@ export default function Home() {
       }
     };
     promptAddMiniApp();
-  }, []);
+  }, [isMiniApp]);
 
   useEffect(() => {
     const attemptAutoConnect = async () => {
       if (autoConnectAttempted.current) return;
-      if (!farcasterConnector?.ready) return;
+      if (!isMiniApp) return;
+      if (!farcasterConnector) return;
       try {
-        const inMiniApp = await sdk.isInMiniApp();
-        if (!inMiniApp) return;
         autoConnectAttempted.current = true;
-        await connectAsync({ connector: farcasterConnector, chainId: targetChainId });
+        setFarcasterProviderEnabled(true);
+        logWalletDiagnostics("auto-connect input", connectors, farcasterConnector);
+        const result = await connectAsync({ connector: farcasterConnector, chainId: targetChainId });
+        console.info("[wallet] auto-connect output", result);
       } catch (err) {
         console.warn("Auto-connect skipped", err);
+        logWalletDiagnostics("auto-connect error", connectors, farcasterConnector);
       }
     };
     attemptAutoConnect();
-  }, [connectAsync, farcasterConnector]);
+  }, [connectAsync, connectors, farcasterConnector, isMiniApp]);
 
   const handleContinue = async () => {
     setLoading(true);
@@ -143,19 +172,24 @@ export default function Home() {
 
   const handleConnectWallet = async () => {
     setError(null);
-    const connector = farcasterConnector;
+    const connector = preferredConnector;
+    const browserProvider = getBrowserEthereumProvider();
+    logWalletDiagnostics("manual connect input", connectors, connector);
     if (!connector) {
       setError("No injected wallet found. Install MetaMask or open this app in a wallet browser.");
       return;
     }
-    if (!connector.ready) {
+    if (!isMiniApp && !browserProvider) {
       setError("No injected wallet found. Install MetaMask or open this app in a wallet browser.");
       return;
     }
     try {
-      await connectAsync({ connector, chainId: targetChainId });
+      if (isMiniApp) setFarcasterProviderEnabled(true);
+      const result = await connectAsync({ connector, chainId: targetChainId });
+      console.info("[wallet] manual connect output", result);
     } catch (err) {
       console.error(err);
+      logWalletDiagnostics("manual connect error", connectors, connector);
       setError(getErrorMessage(err, "Unable to connect wallet. Try again."));
     }
   };

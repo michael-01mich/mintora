@@ -1,6 +1,7 @@
 import { sdk } from "@farcaster/miniapp-sdk";
 import { configureChains, createConfig } from "wagmi";
 import { InjectedConnector } from "wagmi/connectors/injected";
+import { MetaMaskConnector } from "wagmi/connectors/metaMask";
 import { jsonRpcProvider } from "wagmi/providers/jsonRpc";
 import { publicProvider } from "wagmi/providers/public";
 import { base, baseSepolia } from "wagmi/chains";
@@ -27,15 +28,14 @@ const { chains, publicClient, webSocketPublicClient } = configureChains(
   ]
 );
 
-const getInjectedProvider = () => {
-  if (typeof window === "undefined") return undefined;
+let farcasterProviderEnabled = false;
 
-  try {
-    const farcasterProvider = (sdk as any)?.wallet?.ethProvider;
-    if (farcasterProvider?.request) return farcasterProvider;
-  } catch {
-    // Fall back to the browser injected provider outside Farcaster.
-  }
+export const setFarcasterProviderEnabled = (enabled: boolean) => {
+  farcasterProviderEnabled = enabled;
+};
+
+export const getBrowserEthereumProvider = () => {
+  if (typeof window === "undefined") return undefined;
 
   const ethereum = (window as any).ethereum;
   if (Array.isArray(ethereum?.providers) && ethereum.providers.length > 0) {
@@ -45,18 +45,37 @@ const getInjectedProvider = () => {
   return ethereum;
 };
 
+const getFarcasterProvider = () => {
+  if (!farcasterProviderEnabled) return undefined;
+
+  try {
+    const farcasterProvider = (sdk as any)?.wallet?.ethProvider;
+    return farcasterProvider?.request ? farcasterProvider : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const metaMaskConnector = new MetaMaskConnector({
+  chains,
+  options: {
+    shimDisconnect: true,
+    UNSTABLE_shimOnConnectSelectAccount: true
+  }
+});
+
 const farcasterConnector = new InjectedConnector({
   chains,
   options: {
-    name: "Injected Wallet",
+    name: "Farcaster Wallet",
     shimDisconnect: true,
-    getProvider: getInjectedProvider
+    getProvider: getFarcasterProvider
   }
 });
 
 export const wagmiConfig = createConfig({
-  autoConnect: true,
-  connectors: [farcasterConnector],
+  autoConnect: false,
+  connectors: [metaMaskConnector, farcasterConnector],
   publicClient,
   webSocketPublicClient
 });
